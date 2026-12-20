@@ -2,19 +2,21 @@ mod paste;
 mod store;
 mod terminal;
 mod text_input;
+mod titlebar;
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use gpui::{
-    App, Application, Bounds, ClickEvent, ClipboardItem, Context, Entity, FocusHandle, Focusable,
-    FontWeight, Hsla, KeyBinding, PathPromptOptions, ScrollStrategy, SharedString, Subscription,
-    TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions, actions, div,
-    prelude::*, px, rgb, rgba, size, uniform_list,
+    App, Application, Bounds, ClickEvent, ClipboardItem, Context, Decorations, Entity, FocusHandle,
+    Focusable, FontWeight, Hsla, KeyBinding, MouseButton, PathPromptOptions, ScrollStrategy,
+    SharedString, Subscription, TitlebarOptions, UniformListScrollHandle, Window, WindowBounds,
+    WindowOptions, actions, div, prelude::*, px, rgb, rgba, size, uniform_list,
 };
 
 use store::{Directory, Store};
 use text_input::{InputColors, TextInput};
+use titlebar::TitlebarButton;
 
 const BG: u32 = 0x0F1011;
 const SURFACE: u32 = 0x151618;
@@ -120,6 +122,10 @@ struct DirectorySaver {
     selected: Option<usize>,
     hovered: Option<usize>,
     hovered_action: Option<(usize, RowAction)>,
+    hovered_titlebar: Option<TitlebarButton>,
+    /// Set on mouse down in the title bar; the move starts on the first drag so
+    /// a double-click still reaches `on_click`.
+    titlebar_drag: bool,
     notice: Option<Notice>,
     scroll: UniformListScrollHandle,
     home: Option<PathBuf>,
@@ -150,6 +156,8 @@ impl DirectorySaver {
             selected: None,
             hovered: None,
             hovered_action: None,
+            hovered_titlebar: None,
+            titlebar_drag: false,
             notice: None,
             scroll: UniformListScrollHandle::new(),
             home: dirs::home_dir(),
@@ -606,13 +614,82 @@ impl DirectorySaver {
             .child(label)
     }
 
-    fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_titlebar_button(
+        &self,
+        button: TitlebarButton,
+        maximized: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let hovered = self.hovered_titlebar == Some(button);
+        let (bg, fg) = match (hovered, button) {
+            (false, _) => (None, MUTED),
+            (true, TitlebarButton::Close) => (Some(DANGER), TEXT),
+            (true, _) => (Some(0x26272C), TEXT),
+        };
         div()
+            .id(("titlebar-button", button as u64))
+            .w(px(32.))
+            .h(px(28.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(6.))
+            .when_some(bg, |el, bg| el.bg(rgb(bg)))
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                if *hovered {
+                    this.hovered_titlebar = Some(button);
+                } else if this.hovered_titlebar == Some(button) {
+                    this.hovered_titlebar = None;
+                }
+                cx.notify();
+            }))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(move |_, window, cx| {
+                cx.stop_propagation();
+                button.run(window, cx);
+            })
+            .child(button.render_glyph(maximized, rgb(fg).into()))
+    }
+
+    /// Doubles as the window title bar when the compositor leaves decorations to us.
+    fn render_header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
+        let controls = window.window_controls();
+        let maximized = window.is_maximized();
+        div()
+            .id("titlebar")
             .flex()
             .items_center()
             .justify_between()
             .h(px(48.))
             .px(px(16.))
+            .when(client_decorated, |el| {
+                el.pr(px(8.))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.titlebar_drag = true),
+                    )
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| this.titlebar_drag = false),
+                    )
+                    .on_mouse_down_out(cx.listener(|this, _, _, _| this.titlebar_drag = false))
+                    .on_mouse_move(cx.listener(|this, _, window, _| {
+                        if std::mem::take(&mut this.titlebar_drag) {
+                            window.start_window_move();
+                        }
+                    }))
+                    .on_click(|e, window, _| {
+                        if e.click_count() == 2 {
+                            window.zoom_window();
+                        }
+                    })
+                    .when(controls.window_menu, |el| {
+                        el.on_mouse_down(MouseButton::Right, |e, window, _| {
+                            window.show_window_menu(e.position)
+                        })
+                    })
+            })
             .child(
                 div()
                     .flex()
@@ -628,15 +705,32 @@ impl DirectorySaver {
                     ),
             )
             .child(
-                button("add-folder")
-                    .bg(rgb(ACCENT))
-                    .hover(|s| s.bg(rgb(0x6C78E0)))
-                    .text_color(rgb(0xFFFFFF))
-                    .child("Add folder")
-                    .child(kbd("Ctrl N", rgba(0xFFFFFF26), rgba(0xFFFFFFCC)))
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.add_folder(&AddFolder, window, cx)
-                    })),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .child(
+                        button("add-folder")
+                            .bg(rgb(ACCENT))
+                            .hover(|s| s.bg(rgb(0x6C78E0)))
+                            .text_color(rgb(0xFFFFFF))
+                            .child("Add folder")
+                            .child(kbd("Ctrl N", rgba(0xFFFFFF26), rgba(0xFFFFFFCC)))
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.add_folder(&AddFolder, window, cx)
+                            })),
+                    )
+                    .when(client_decorated, |el| {
+                        el.child(
+                            div().flex().gap(px(2.)).children(
+                                TitlebarButton::ALL
+                                    .into_iter()
+                                    .filter(|b| b.available(controls))
+                                    .map(|b| self.render_titlebar_button(b, maximized, cx)),
+                            ),
+                        )
+                    }),
             )
     }
 
@@ -882,7 +976,7 @@ impl Focusable for DirectorySaver {
 }
 
 impl Render for DirectorySaver {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = if !self.results.is_empty() {
             uniform_list(
                 "results",
@@ -934,55 +1028,54 @@ impl Render for DirectorySaver {
 
         // The dialog sits outside the DirectorySaver key context so Enter, Esc and
         // Ctrl ⌫ typed into it never reach the list behind it.
-        div()
-            .size_full()
-            .relative()
-            .bg(rgb(BG))
-            .font_family(FONT)
-            .text_size(px(13.))
-            .text_color(rgb(TEXT))
-            .child(
-                div()
-                    .key_context(CONTEXT)
-                    .on_action(cx.listener(Self::select_prev))
-                    .on_action(cx.listener(Self::select_next))
-                    .on_action(cx.listener(Self::confirm))
-                    .on_action(cx.listener(Self::open_terminal))
-                    .on_action(cx.listener(Self::copy_selected_path))
-                    .on_action(cx.listener(Self::cancel))
-                    .on_action(cx.listener(Self::add_folder))
-                    .on_action(cx.listener(Self::remove_selected))
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .child(self.render_header(cx))
-                    .child(self.render_search(cx))
-                    .child(div().h(px(1.)).bg(rgb(BORDER)))
-                    .child(body)
-                    .child(
-                        div()
-                            .h(px(32.))
-                            .px(px(16.))
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .border_t_1()
-                            .border_color(rgb(BORDER))
-                            .text_size(px(12.))
-                            .child(div().truncate().text_color(status_color).child(status))
-                            .child(div().flex().gap(px(14.)).text_color(rgb(SUBTLE)).children([
-                                "↑↓ navigate",
-                                "↵ open",
-                                "Ctrl ↵ terminal",
-                                "Ctrl ⌫ remove",
-                            ])),
-                    ),
-            )
-            .children(
-                self.add_dialog
-                    .as_ref()
-                    .map(|dialog| self.render_dialog(dialog, cx)),
-            )
+        let app =
+            div()
+                .size_full()
+                .relative()
+                .bg(rgb(BG))
+                .font_family(FONT)
+                .text_size(px(13.))
+                .text_color(rgb(TEXT))
+                .child(
+                    div()
+                        .key_context(CONTEXT)
+                        .on_action(cx.listener(Self::select_prev))
+                        .on_action(cx.listener(Self::select_next))
+                        .on_action(cx.listener(Self::confirm))
+                        .on_action(cx.listener(Self::open_terminal))
+                        .on_action(cx.listener(Self::copy_selected_path))
+                        .on_action(cx.listener(Self::cancel))
+                        .on_action(cx.listener(Self::add_folder))
+                        .on_action(cx.listener(Self::remove_selected))
+                        .size_full()
+                        .flex()
+                        .flex_col()
+                        .child(self.render_header(window, cx))
+                        .child(self.render_search(cx))
+                        .child(div().h(px(1.)).bg(rgb(BORDER)))
+                        .child(body)
+                        .child(
+                            div()
+                                .h(px(32.))
+                                .px(px(16.))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .border_t_1()
+                                .border_color(rgb(BORDER))
+                                .text_size(px(12.))
+                                .child(div().truncate().text_color(status_color).child(status))
+                                .child(div().flex().gap(px(14.)).text_color(rgb(SUBTLE)).children(
+                                    ["↑↓ navigate", "↵ open", "Ctrl ↵ terminal", "Ctrl ⌫ remove"],
+                                )),
+                        ),
+                )
+                .children(
+                    self.add_dialog
+                        .as_ref()
+                        .map(|dialog| self.render_dialog(dialog, cx)),
+                );
+        titlebar::frame(window, app)
     }
 }
 
@@ -1031,7 +1124,9 @@ fn main() {
                         ..Default::default()
                     }),
                     app_id: Some("directory-saver".into()),
-                    window_background: gpui::WindowBackgroundAppearance::Opaque,
+                    // Transparent so the client-side resize border around the app shows the desktop.
+                    window_background: gpui::WindowBackgroundAppearance::Transparent,
+                    window_min_size: Some(size(px(480.), px(320.))),
                     ..Default::default()
                 },
                 |_, cx| cx.new(|cx| DirectorySaver::new(store, cx)),
