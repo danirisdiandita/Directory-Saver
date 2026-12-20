@@ -9,6 +9,7 @@ A small, keyboard-driven desktop app for bookmarking the directories you use oft
 - **Instant search** across directory names and paths. Every word in the query must match, and names that start with the query rank first.
 - **Recent first.** Results are ordered by when you last opened them, then by when you added them.
 - **Open in your file manager or a terminal.** Each row has Files, Terminal and Copy path buttons. The terminal starts inside the folder (uses `$TERMINAL`, then gnome-terminal, konsole, kitty, alacritty, wezterm, xterm and others).
+- **Works without a system title bar.** On desktops that leave window decorations to the app (GNOME on Wayland), the header becomes the title bar. Drag it to move the window, double-click it to maximize, right-click it for the window menu, and use its minimize, maximize and close buttons. Drag any window edge to resize.
 - **Stays local.** Everything is stored in a local SQLite database. No accounts, no network.
 
 ## Keyboard shortcuts
@@ -28,6 +29,18 @@ A small, keyboard-driven desktop app for bookmarking the directories you use oft
 Removing a directory only deletes the bookmark. Nothing on disk is touched.
 
 ## Install on Linux
+
+### Debian and Ubuntu (.deb)
+
+Build the package with `./scripts/build-deb.sh` (needs `dpkg-dev`), then install it:
+
+```sh
+sudo apt install ./dist/directory-saver_0.1.0_amd64.deb
+```
+
+`apt` pulls in the libraries it needs. Directory Saver then shows up in your app launcher. `sudo apt remove directory-saver` uninstalls it and keeps your saved directories.
+
+### Other distributions (tarball)
 
 Download or build `directory-saver-<version>-x86_64-linux.tar.gz`, then:
 
@@ -74,6 +87,7 @@ cargo run --release
 ### Build a Linux package
 
 ```sh
+./scripts/build-deb.sh      # writes dist/directory-saver_<version>_<arch>.deb
 ./scripts/build-linux.sh    # writes dist/directory-saver-<version>-<arch>-linux.tar.gz
 ```
 
@@ -94,13 +108,14 @@ SQLite is bundled through `rusqlite`, so you don't need a system SQLite.
 ```
 src/
   main.rs        app window, list UI, actions and keybindings
+  titlebar.rs    client-side title bar buttons and window resize border
   text_input.rs  single-line text input component for gpui
   store.rs       SQLite store: migrations, add, search, remove, last-opened tracking
   paste.rs       turns pasted text (~, quotes, file:// URIs) into absolute paths
   terminal.rs    finds a terminal emulator and opens it in a directory
 assets/          app icon (icon.svg) and rendered hicolor PNGs
 packaging/       .desktop entry, install.sh and uninstall.sh
-scripts/         build-linux.sh release packager
+scripts/         build-deb.sh and build-linux.sh release packagers
 patches/xattr    local patch for a libc incompatibility (see below)
 ```
 
