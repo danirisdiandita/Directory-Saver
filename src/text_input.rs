@@ -4,15 +4,25 @@ use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity,
     EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla, KeyBinding,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions,
-    div, fill, point, prelude::*, px, relative, size,
+    ShapedLine, SharedString, Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div,
+    fill, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation as _;
 
 actions!(
     text_input,
     [
-        Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut,
+        Backspace,
+        Delete,
+        Left,
+        Right,
+        SelectLeft,
+        SelectRight,
+        SelectAll,
+        Home,
+        End,
+        Paste,
+        Cut,
         Copy,
     ]
 );
@@ -61,7 +71,11 @@ pub struct TextInput {
 impl EventEmitter<Changed> for TextInput {}
 
 impl TextInput {
-    pub fn new(placeholder: impl Into<SharedString>, colors: InputColors, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        placeholder: impl Into<SharedString>,
+        colors: InputColors,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
             content: SharedString::default(),
@@ -513,8 +527,14 @@ impl Element for TextElement {
         } else {
             let selection = fill(
                 Bounds::from_corners(
-                    point(bounds.left() + line.x_for_index(selected_range.start), bounds.top()),
-                    point(bounds.left() + line.x_for_index(selected_range.end), bounds.bottom()),
+                    point(
+                        bounds.left() + line.x_for_index(selected_range.start),
+                        bounds.top(),
+                    ),
+                    point(
+                        bounds.left() + line.x_for_index(selected_range.end),
+                        bounds.bottom(),
+                    ),
                 ),
                 input.colors.selection,
             );

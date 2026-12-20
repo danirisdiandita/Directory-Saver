@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use gpui::{
-    App, Application, Bounds, ClickEvent, ClipboardItem, Context, Entity, FocusHandle, Focusable, FontWeight,
-    Hsla, KeyBinding, PathPromptOptions, ScrollStrategy, SharedString, Subscription,
+    App, Application, Bounds, ClickEvent, ClipboardItem, Context, Entity, FocusHandle, Focusable,
+    FontWeight, Hsla, KeyBinding, PathPromptOptions, ScrollStrategy, SharedString, Subscription,
     TitlebarOptions, UniformListScrollHandle, Window, WindowBounds, WindowOptions, actions, div,
     prelude::*, px, rgb, rgba, size, uniform_list,
 };
@@ -32,8 +32,17 @@ const ROW_HEIGHT: f32 = 44.;
 actions!(
     directory_saver,
     [
-        SelectPrev, SelectNext, Confirm, OpenTerminal, CopyPath, Cancel, AddFolder, RemoveSelected,
-        DialogConfirm, DialogCancel, Quit,
+        SelectPrev,
+        SelectNext,
+        Confirm,
+        OpenTerminal,
+        CopyPath,
+        Cancel,
+        AddFolder,
+        RemoveSelected,
+        DialogConfirm,
+        DialogCancel,
+        Quit,
     ]
 );
 
@@ -216,7 +225,9 @@ impl DirectorySaver {
             return;
         };
         cx.write_to_clipboard(ClipboardItem::new_string(dir.path.display().to_string()));
-        self.notice = Some(Notice::Info(format!("Copied {}", self.display_path(&dir.path)).into()));
+        self.notice = Some(Notice::Info(
+            format!("Copied {}", self.display_path(&dir.path)).into(),
+        ));
         self.selected = Some(ix);
         cx.notify();
     }
@@ -325,7 +336,11 @@ impl DirectorySaver {
             }
         };
         self.close_dialog(window, cx);
-        let verb = if added.is_new { "Added" } else { "Already saved" };
+        let verb = if added.is_new {
+            "Added"
+        } else {
+            "Already saved"
+        };
         self.notice = Some(Notice::Info(format!("{verb} {}", added.dir.name).into()));
         self.input.update(cx, |input, cx| input.set_content("", cx));
         self.refresh(Keep::Id(added.dir.id), cx);
@@ -355,7 +370,9 @@ impl DirectorySaver {
                     return;
                 };
                 let text = path.to_string_lossy().into_owned();
-                dialog.input.update(cx, |input, cx| input.set_content(text, cx));
+                dialog
+                    .input
+                    .update(cx, |input, cx| input.set_content(text, cx));
                 self.recheck_dialog(cx);
             }
             Ok(None) => {}
@@ -394,7 +411,11 @@ impl DirectorySaver {
     }
 
     fn display_path(&self, path: &Path) -> String {
-        match self.home.as_deref().and_then(|home| path.strip_prefix(home).ok()) {
+        match self
+            .home
+            .as_deref()
+            .and_then(|home| path.strip_prefix(home).ok())
+        {
             Some(rest) if rest.as_os_str().is_empty() => "~".into(),
             Some(rest) => format!("~/{}", rest.display()),
             None => path.display().to_string(),
@@ -406,7 +427,11 @@ impl DirectorySaver {
         let missing = !dir.path.is_dir();
         let selected = self.selected == Some(ix);
         let show_actions = selected || self.hovered == Some(ix);
-        let initial: String = dir.name.chars().next().map_or_else(String::new, |c| c.to_uppercase().collect());
+        let initial: String = dir
+            .name
+            .chars()
+            .next()
+            .map_or_else(String::new, |c| c.to_uppercase().collect());
         let meta = match dir.last_opened_at {
             Some(at) => format!("opened {}", relative_time(store::now() - at)),
             None => "never opened".into(),
@@ -550,7 +575,11 @@ impl DirectorySaver {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let hovered = self.hovered_action == Some((ix, action));
-        let hover_text = if action == RowAction::Remove { DANGER } else { TEXT };
+        let hover_text = if action == RowAction::Remove {
+            DANGER
+        } else {
+            TEXT
+        };
         div()
             .id((label, id as u64))
             .h(px(24.))
@@ -633,7 +662,13 @@ impl DirectorySaver {
                     .items_center()
                     .gap(px(6.))
                     .text_color(rgb(MUTED))
-                    .child(div().size(px(6.)).flex_none().rounded_full().bg(rgb(ACCENT)))
+                    .child(
+                        div()
+                            .size(px(6.))
+                            .flex_none()
+                            .rounded_full()
+                            .bg(rgb(ACCENT)),
+                    )
                     .child(div().truncate().child(self.display_path(path))),
             ),
             DialogStatus::Check(PathCheck::Invalid(reason)) => {
@@ -717,13 +752,11 @@ impl DirectorySaver {
                                     .text_color(rgb(0xFFFFFF))
                                     .when(!ready, |el| el.opacity(0.4))
                                     .when(ready, |el| {
-                                        el.cursor_pointer()
-                                            .hover(|s| s.bg(rgb(0x6C78E0)))
-                                            .on_click(cx.listener(
-                                                |this, _: &ClickEvent, window, cx| {
-                                                    this.dialog_confirm(&DialogConfirm, window, cx)
-                                                },
-                                            ))
+                                        el.cursor_pointer().hover(|s| s.bg(rgb(0x6C78E0))).on_click(
+                                            cx.listener(|this, _: &ClickEvent, window, cx| {
+                                                this.dialog_confirm(&DialogConfirm, window, cx)
+                                            }),
+                                        )
                                     })
                                     .child("Add"),
                             ),
@@ -836,10 +869,10 @@ fn relative_time(seconds: i64) -> String {
         (3600, "h"),
         (60, "m"),
     ];
-    UNITS
-        .iter()
-        .find(|(unit, _)| seconds >= *unit)
-        .map_or_else(|| "just now".into(), |(unit, suffix)| format!("{}{suffix} ago", seconds / unit))
+    UNITS.iter().find(|(unit, _)| seconds >= *unit).map_or_else(
+        || "just now".into(),
+        |(unit, suffix)| format!("{}{suffix} ago", seconds / unit),
+    )
 }
 
 impl Focusable for DirectorySaver {
@@ -866,7 +899,10 @@ impl Render for DirectorySaver {
             let (title, hint) = if self.input.read(cx).content().is_empty() {
                 ("No directories yet", "Press Ctrl N to add a folder")
             } else {
-                ("No results", "Try a different search, or press Esc to clear it")
+                (
+                    "No results",
+                    "Try a different search, or press Esc to clear it",
+                )
             };
             div()
                 .flex_1()
@@ -875,7 +911,13 @@ impl Render for DirectorySaver {
                 .items_center()
                 .justify_center()
                 .gap(px(4.))
-                .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(rgb(MUTED)).child(title))
+                .child(
+                    div()
+                        .text_size(px(13.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(MUTED))
+                        .child(title),
+                )
                 .child(div().text_size(px(12.)).text_color(rgb(SUBTLE)).child(hint))
                 .into_any_element()
         };
@@ -884,7 +926,10 @@ impl Render for DirectorySaver {
             Some(Notice::Error(msg)) => (msg.clone(), rgb(DANGER)),
             Some(Notice::Info(msg)) => (msg.clone(), rgb(MUTED)),
             None if self.results.len() == 1 => ("1 directory".into(), rgb(SUBTLE)),
-            None => (format!("{} directories", self.results.len()).into(), rgb(SUBTLE)),
+            None => (
+                format!("{} directories", self.results.len()).into(),
+                rgb(SUBTLE),
+            ),
         };
 
         // The dialog sits outside the DirectorySaver key context so Enter, Esc and
@@ -925,16 +970,19 @@ impl Render for DirectorySaver {
                             .border_color(rgb(BORDER))
                             .text_size(px(12.))
                             .child(div().truncate().text_color(status_color).child(status))
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap(px(14.))
-                                    .text_color(rgb(SUBTLE))
-                                    .children(["↑↓ navigate", "↵ open", "Ctrl ↵ terminal", "Ctrl ⌫ remove"]),
-                            ),
+                            .child(div().flex().gap(px(14.)).text_color(rgb(SUBTLE)).children([
+                                "↑↓ navigate",
+                                "↵ open",
+                                "Ctrl ↵ terminal",
+                                "Ctrl ⌫ remove",
+                            ])),
                     ),
             )
-            .children(self.add_dialog.as_ref().map(|dialog| self.render_dialog(dialog, cx)))
+            .children(
+                self.add_dialog
+                    .as_ref()
+                    .map(|dialog| self.render_dialog(dialog, cx)),
+            )
     }
 }
 

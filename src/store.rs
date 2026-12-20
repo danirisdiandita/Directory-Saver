@@ -82,7 +82,10 @@ impl Store {
             [path_str],
             directory_from_row,
         )?;
-        Ok(Added { dir, is_new: inserted > 0 })
+        Ok(Added {
+            dir,
+            is_new: inserted > 0,
+        })
     }
 
     pub fn search(&self, query: &str) -> Result<Vec<Directory>> {
@@ -233,7 +236,10 @@ mod tests {
         let ps = dirs(&root, &["alpha", "beta", "gamma"]);
         let added: Vec<_> = ps.iter().map(|p| store.add(p).unwrap().dir).collect();
 
-        assert_eq!(names(&store.search("").unwrap()), ["gamma", "beta", "alpha"]);
+        assert_eq!(
+            names(&store.search("").unwrap()),
+            ["gamma", "beta", "alpha"]
+        );
 
         store.mark_opened(added[0].id).unwrap();
         let all = store.search("").unwrap();
@@ -264,6 +270,9 @@ mod tests {
         let [p] = dirs(&root, &["proj"]).try_into().unwrap();
         Store::open(&db).unwrap().add(&p).unwrap();
 
-        assert_eq!(names(&Store::open(&db).unwrap().search("").unwrap()), ["proj"]);
+        assert_eq!(
+            names(&Store::open(&db).unwrap().search("").unwrap()),
+            ["proj"]
+        );
     }
 }
